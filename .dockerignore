@@ -1,0 +1,15 @@
+node_modules/
+build/
+.git/
+.github/
+.vscode/
+.claude/
+.env
+.env.*
+*.md
+!README.md
+*.tsbuildinfo
+.mcp.json
+eslint.config.js
+research.md
+plan.md
