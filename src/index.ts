@@ -9,6 +9,10 @@ import { OpenProjectClient } from "./openproject-client.js";
 import { registerProjectTools } from "./tools/projects.js";
 import { registerUserTools } from "./tools/users.js";
 import { registerSchemaTools } from "./tools/schemas.js";
+import { registerWorkPackageTools } from "./tools/work-packages.js";
+import { registerVersionTools } from "./tools/versions.js";
+import { registerRelationTools } from "./tools/relations.js";
+import { registerNotificationTools } from "./tools/notifications.js";
 
 // --- Config ---
 function requireEnv(name: string): string {
@@ -45,6 +49,10 @@ function createMcpServer(): McpServer {
   registerProjectTools(server);
   registerUserTools(server);
   registerSchemaTools(server);
+  registerWorkPackageTools(server);
+  registerVersionTools(server);
+  registerRelationTools(server);
+  registerNotificationTools(server);
 
   return server;
 }

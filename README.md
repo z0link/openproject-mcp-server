@@ -158,7 +158,22 @@ Dann im Inspector die Server URL `http://localhost:5000/mcp` eingeben und den AP
 |------|-------------|
 | `list-projects` | Alle Projekte auflisten (mit Pagination und Filtern) |
 | `get-project` | Einzelnes Projekt nach ID oder Identifier |
+| `list-work-packages` | Work Packages auflisten (mit raw Filtern, Sortierung, Pagination) |
+| `search-work-packages` | Work Packages suchen (nach Titel, Assignee, Status, Version, Typ) |
+| `get-work-package` | Einzelnes Work Package nach ID |
+| `create-work-package` | Work Package erstellen |
+| `update-work-package` | Work Package aktualisieren (holt lockVersion automatisch) |
+| `delete-work-package` | Work Package loeschen |
+| `add-work-package-comment` | Kommentar zu Work Package hinzufuegen |
 | `get-current-user` | Aktuell authentifizierten User anzeigen |
+| `list-users` | Alle User auflisten (braucht Admin-Rechte) |
+| `list-versions` | Versions/Milestones auflisten (optional pro Projekt) |
+| `get-version` | Einzelne Version nach ID |
+| `create-version` | Version erstellen |
+| `update-version` | Version aktualisieren |
+| `list-relations` | Relationen eines Work Packages auflisten |
+| `create-relation` | Relation zwischen Work Packages erstellen |
+| `delete-relation` | Relation loeschen |
 | `list-statuses` | Alle Work-Package-Statuses |
 | `list-types` | Alle Work-Package-Typen |
 | `list-priorities` | Alle Prioritaeten |

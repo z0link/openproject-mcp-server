@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getClient } from "../index.js";
+import { stripHal } from "../transform.js";
 
 export function registerProjectTools(server: McpServer): void {
   server.registerTool(
@@ -60,7 +61,7 @@ export function registerProjectTools(server: McpServer): void {
         const data = await client.request("/projects", { params });
         return {
           content: [
-            { type: "text" as const, text: JSON.stringify(data, null, 2) },
+            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
           ],
         };
       } catch (error) {
@@ -112,7 +113,7 @@ export function registerProjectTools(server: McpServer): void {
         const data = await client.request(`/projects/${String(id)}`);
         return {
           content: [
-            { type: "text" as const, text: JSON.stringify(data, null, 2) },
+            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
           ],
         };
       } catch (error) {

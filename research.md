@@ -2,7 +2,27 @@
 
 ## 1. Projektstand
 
-Frisches Git-Repo mit nur einer README. Kein Code, kein package.json, kein Build-Setup.
+Express HTTP Server mit Streamable HTTP Transport auf `localhost:5000/mcp`. Getestet und funktionsfaehig.
+
+**25 Tools implementiert** in 7 Modulen:
+
+| Modul | Tools | Datei |
+|-------|-------|-------|
+| Projects (2) | list-projects, get-project | `src/tools/projects.ts` |
+| Work Packages (7) | list-work-packages, search-work-packages, get-work-package, create-work-package, update-work-package, delete-work-package, add-work-package-comment | `src/tools/work-packages.ts` |
+| Users (2) | get-current-user, list-users | `src/tools/users.ts` |
+| Schemas (3) | list-statuses, list-types, list-priorities | `src/tools/schemas.ts` |
+| Versions (4) | list-versions, get-version, create-version, update-version | `src/tools/versions.ts` |
+| Relations (3) | list-relations, create-relation, delete-relation | `src/tools/relations.ts` |
+| Notifications (4) | list-notifications, get-notification, mark-notification-read, mark-all-notifications-read | `src/tools/notifications.ts` |
+
+**HAL+JSON Vereinfachung**: `stripHal()` in `src/transform.ts` entfernt `_links`, `_type`, flattened `_embedded`, vereinfacht Formattable fields auf raw-String. Spart LLM-Tokens.
+
+Auth per Bearer Token im HTTP Header, API Key wird nie am Server hinterlegt.
+Claude Desktop Anbindung via `mcp-remote` Bridge mit `--allow-http`.
+Claude Code Integration via `.mcp.json` mit `${OPENPROJECT_API_KEY}` Env-Var.
+
+**Moeglich, aber nicht Ziel**: Time Entries, Project CRUD (create/update/delete) – kann bei Bedarf spaeter ergaenzt werden.
 
 ---
 
@@ -247,33 +267,39 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 Die `.js` Extensions sind Pflicht (ESM mit `"module": "Node16"`).
 
-### 3.2 Server Setup
+### 3.2 Server Setup (Streamable HTTP)
 
 ```typescript
 #!/usr/bin/env node
+import { randomUUID } from "node:crypto";
+import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 
-const server = new McpServer({
-  name: "openproject",
-  version: "1.0.0",
-});
-
+const server = new McpServer({ name: "openproject", version: "0.1.0" });
 // Tools registrieren...
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
+const app = express();
+// Auth Middleware + Session Management + POST/GET/DELETE /mcp
+app.listen(PORT);
 ```
 
-**Kritisch**: Niemals `console.log()` verwenden - schreibt auf stdout und korrumpiert den JSON-RPC Stream. Nur `console.error()` fuer Logging.
+**Kritisch**: `console.error()` fuer Logging, nicht `console.log()`.
 
 ### 3.3 Transport
 
-**stdio** ist Standard fuer CLI-basierte MCP Server:
+**Streamable HTTP** (unser Ansatz):
+- Server laeuft als HTTP-Service (Express)
+- Claude Desktop verbindet sich per `mcp-remote` Bridge
+- API Key kommt als `Authorization: Bearer <key>` Header
+- MCP SDK liefert Key als `extra.authInfo.token` an Tool-Handler
+- Session Management per `mcp-session-id` Header
+
+**stdio** (Standard fuer CLI-basierte MCP Server):
 - Client startet Server als Subprocess
 - Server liest JSON-RPC von stdin, schreibt auf stdout
-- stderr fuer Logging
-- Alle relevanten Clients (Claude Desktop, Claude Code, Cursor) nutzen stdio
+- Nicht unser Ansatz – wir wollen den Server als dauerhaften HTTP-Service
 
 ### 3.4 Tool-Registrierung
 
@@ -323,24 +349,28 @@ Zwei Ebenen:
 
 ### 3.6 Konfiguration
 
-Standard-Pattern: **Environment Variables**, uebergeben vom MCP Client:
+**Unser Ansatz** – HTTP Server + mcp-remote Bridge:
 
 ```json
 {
   "mcpServers": {
     "openproject": {
-      "command": "node",
-      "args": ["build/index.js"],
-      "env": {
-        "OPENPROJECT_URL": "https://instance.openproject.com",
-        "OPENPROJECT_API_KEY": "user-api-key"
-      }
+      "command": "npx",
+      "args": [
+        "mcp-remote",
+        "http://localhost:5000/mcp",
+        "--allow-http",
+        "--header",
+        "Authorization: Bearer DEIN_API_KEY"
+      ]
     }
   }
 }
 ```
 
-Alle existierenden OpenProject MCP Server nutzen `OPENPROJECT_URL` und `OPENPROJECT_API_KEY`.
+- Server-seitig nur `OPENPROJECT_URL` + `PORT` als Env-Vars
+- API Key kommt per HTTP Header vom Client, nie als Server-Env-Var
+- Windows: `"command": "C:\\Program Files\\nodejs\\npx"` (voller Pfad, nicht .cmd/.ps1)
 
 ### 3.7 Build Setup
 
@@ -389,20 +419,29 @@ Alle existierenden OpenProject MCP Server nutzen `OPENPROJECT_URL` und `OPENPROJ
 
 ## 5. Design-Entscheidungen
 
-### API-Key als Proxy-Pattern
+### API-Key per HTTP Header (nicht Env-Var)
 
-Der MCP Server speichert **keinen** API Key. Der Key wird vom User konfiguriert und per Env-Var an den Server-Prozess uebergeben. Jede Instanz des Servers laeuft im Kontext genau eines Users. Das ist das Standard-Pattern im MCP-Oekosystem und passt perfekt zu unserer Anforderung.
+Der MCP Server speichert **keinen** API Key. Der Key kommt per `Authorization: Bearer` HTTP Header vom Client (via mcp-remote). Der Server extrahiert ihn in der Auth Middleware und reicht ihn als `extra.authInfo.token` an die Tool-Handler weiter. Pro API Key wird ein `OpenProjectClient` gecached (`getClient(apiKey)` in `src/index.ts`).
+
+Vorteil: API Key ist nie am Server konfiguriert, nie im LLM Context sichtbar, und mehrere User koennten denselben Server nutzen.
+
+### HAL+JSON Vereinfachung (Variante B)
+
+`stripHal()` in `src/transform.ts` verarbeitet alle API-Responses:
+- `_links` komplett entfernen (spart viele Tokens, keine Navigation noetig)
+- `_type` entfernen
+- `_embedded` flatten (z.B. `project: { id, name }` statt `_embedded.project`)
+- Formattable fields (`{ format, raw, html }`) auf nur `raw`-String reduzieren
+
+### search vs list (Variante C – beides)
+
+- `list-work-packages` mit raw `filters` Parameter fuer volle Flexibilitaet (beliebige OpenProject Filter-Syntax)
+- `search-work-packages` mit benannten Parametern (query, assigneeId, statusId, versionId, typeId, projectId, includeClosed) fuer gaengige Suchen – baut intern die `filters` JSON-Array
+
+### MCP Resources
+
+Aktuell nur Tools. Resources (z.B. Statuses, Types, Priorities als Context) koennen spaeter ergaenzt werden, sind aber nicht Ziel.
 
 ### Tool-Granularitaet
 
-Basierend auf den existierenden Implementierungen und der API-Struktur ergibt sich eine natuerliche Gruppierung:
-
-1. **Projects**: list, get, create, update, delete
-2. **Work Packages**: list, get, create, update, delete, add-comment
-3. **Users**: me, list, get
-4. **Time Entries**: list, create, update, delete
-5. **Statuses/Types/Priorities**: list (read-only Lookups)
-6. **Versions**: list, get, create, update
-7. **Relations**: list, create, delete
-8. **Notifications**: list, mark-read
-9. **Activities**: list (fuer WP), get
+Pro API-Ressource ein Tool-Modul mit CRUD-Operationen. Siehe Tool-Tabelle in Section 1 fuer die vollstaendige Uebersicht.

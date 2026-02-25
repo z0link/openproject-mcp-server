@@ -34,6 +34,8 @@ Bei jeder Planung und Implementierung einer Phase gilt:
 - **Streamable HTTP Transport**: Der Server laeuft als HTTP-Service (Express) und nutzt den MCP SDK `StreamableHTTPServerTransport`. Claude Desktop verbindet sich ueber `mcp-remote` Bridge. Kein stdio.
 - **Per-Request Auth**: API Key kommt als `Authorization: Bearer <key>` HTTP Header. Wird vom MCP SDK als `extra.authInfo.token` an Tool-Handler durchgereicht. Kein API Key in Env-Vars oder .env.
 - **Client Factory**: `getClient(apiKey)` erzeugt/cached `OpenProjectClient` Instanzen pro API Key. Ermoeglicht Multi-User-Betrieb.
+- **HAL+JSON Vereinfachung**: `stripHal()` in `src/transform.ts` entfernt `_links`, `_type`, flattened `_embedded`, vereinfacht Formattable fields (`{ format, raw, html }` → nur `raw`). Spart LLM-Tokens.
+- **search vs list**: `search-work-packages` mit benannten Parametern fuer gaengige Suchen, `list-work-packages` mit raw `filters` fuer volle Flexibilitaet.
 
 ## Tech Stack
 
@@ -54,15 +56,16 @@ Bei jeder Planung und Implementierung einer Phase gilt:
 src/
   index.ts                  # Entry point: Express HTTP Server + MCP Transport
   openproject-client.ts     # HTTP Client fuer OpenProject API v3
+  transform.ts              # HAL+JSON Response-Vereinfachung (stripHal)
   types.ts                  # TypeScript-Typen
   tools/
-    projects.ts             # Project CRUD
-    work-packages.ts        # Work Package CRUD + Kommentare
-    users.ts                # User-Abfragen
-    time-entries.ts         # Zeiterfassung
-    schemas.ts              # Lookups: Statuses, Types, Priorities
-    versions.ts             # Versions/Milestones
-    notifications.ts        # Benachrichtigungen
+    projects.ts             # list-projects, get-project
+    work-packages.ts        # list/search/get/create/update/delete + add-comment
+    users.ts                # get-current-user, list-users
+    schemas.ts              # list-statuses, list-types, list-priorities
+    versions.ts             # list/get/create/update-version
+    relations.ts            # list/create/delete-relation
+    notifications.ts        # list/get/mark-read/mark-all-read
 ```
 
 ## Konventionen
@@ -107,7 +110,9 @@ pnpm lint          # ESLint ausfuehren
 pnpm lint:fix      # ESLint mit Auto-Fix
 ```
 
-## MCP Client Konfiguration (Claude Desktop)
+## MCP Client Konfiguration
+
+### Claude Desktop
 
 Server muss separat laufen (`pnpm dev` oder VSCode F5). Claude Desktop verbindet sich ueber `mcp-remote`:
 
@@ -118,7 +123,8 @@ Server muss separat laufen (`pnpm dev` oder VSCode F5). Claude Desktop verbindet
       "command": "npx",
       "args": [
         "mcp-remote",
-        "http://localhost:3000/mcp",
+        "http://localhost:5000/mcp",
+        "--allow-http",
         "--header",
         "Authorization: Bearer DEIN_OPENPROJECT_API_KEY"
       ]
@@ -126,3 +132,9 @@ Server muss separat laufen (`pnpm dev` oder VSCode F5). Claude Desktop verbindet
   }
 }
 ```
+
+Windows: `"command": "C:\\Program Files\\nodejs\\npx"` (voller Pfad, nicht .cmd/.ps1).
+
+### Claude Code
+
+`.mcp.json` im Projekt-Root mit `${OPENPROJECT_API_KEY}` Env-Var-Referenz. Key in `.claude/settings.local.json` unter `env` setzen.

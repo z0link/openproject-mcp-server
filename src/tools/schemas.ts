@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getClient } from "../index.js";
+import { stripHal } from "../transform.js";
 
 export function registerSchemaTools(server: McpServer): void {
   server.registerTool(
@@ -33,7 +34,7 @@ export function registerSchemaTools(server: McpServer): void {
         const data = await client.request("/statuses");
         return {
           content: [
-            { type: "text" as const, text: JSON.stringify(data, null, 2) },
+            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
           ],
         };
       } catch (error) {
@@ -81,7 +82,7 @@ export function registerSchemaTools(server: McpServer): void {
         const data = await client.request("/types");
         return {
           content: [
-            { type: "text" as const, text: JSON.stringify(data, null, 2) },
+            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
           ],
         };
       } catch (error) {
@@ -129,7 +130,7 @@ export function registerSchemaTools(server: McpServer): void {
         const data = await client.request("/priorities");
         return {
           content: [
-            { type: "text" as const, text: JSON.stringify(data, null, 2) },
+            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
           ],
         };
       } catch (error) {

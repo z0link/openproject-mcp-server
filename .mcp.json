@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "openproject-dev": {
+      "command": "npx",
+      "args": [
+        "mcp-remote",
+        "http://localhost:5000/mcp",
+        "--allow-http",
+        "--header",
+        "Authorization: Bearer ${OPENPROJECT_API_KEY}"
+      ]
+    }
+  }
+}
