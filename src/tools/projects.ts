@@ -1,7 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getClient } from "../index.js";
-import { stripHal } from "../transform.js";
+import {
+  DEFAULT_ANNOTATIONS,
+  PAGINATION_SCHEMA,
+  buildPaginationParams,
+  executeToolHandler,
+  requireApiKey,
+} from "./utils.js";
 
 export function registerProjectTools(server: McpServer): void {
   server.registerTool(
@@ -10,71 +16,15 @@ export function registerProjectTools(server: McpServer): void {
       title: "List Projects",
       description:
         "List all accessible OpenProject projects. Supports pagination and filtering.",
-      inputSchema: {
-        pageSize: z
-          .number()
-          .optional()
-          .describe("Results per page (default: 20, max: 1000)"),
-        offset: z
-          .number()
-          .optional()
-          .describe("Page number (1-based, default: 1)"),
-        sortBy: z
-          .string()
-          .optional()
-          .describe('Sort, e.g. [["name","asc"]]'),
-        filters: z
-          .string()
-          .optional()
-          .describe(
-            'JSON filter array, e.g. [{"active":{"operator":"=","values":["t"]}}]',
-          ),
-      },
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      inputSchema: PAGINATION_SCHEMA,
+      annotations: DEFAULT_ANNOTATIONS,
     },
     async ({ pageSize, offset, sortBy, filters }, extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
-        const params: Record<string, string> = {};
-        if (pageSize) params.pageSize = String(pageSize);
-        if (offset) params.offset = String(offset);
-        if (sortBy) params.sortBy = sortBy;
-        if (filters) params.filters = filters;
-
-        const data = await client.request("/projects", { params });
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+      return executeToolHandler("list-projects", async () => {
+        const client = getClient(requireApiKey(extra));
+        const params = buildPaginationParams({ pageSize, offset, sortBy, filters });
+        return client.request("/projects", { params });
+      });
     },
   );
 
@@ -88,45 +38,13 @@ export function registerProjectTools(server: McpServer): void {
           .union([z.number(), z.string()])
           .describe("Project ID (number) or identifier (string)"),
       },
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      annotations: DEFAULT_ANNOTATIONS,
     },
     async ({ id }, extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
-        const data = await client.request(`/projects/${String(id)}`);
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+      return executeToolHandler("get-project", async () => {
+        const client = getClient(requireApiKey(extra));
+        return client.request(`/projects/${String(id)}`);
+      });
     },
   );
 }

@@ -1,7 +1,17 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getClient } from "../index.js";
-import { stripHal } from "../transform.js";
+import {
+  DEFAULT_ANNOTATIONS,
+  DESTRUCTIVE_ANNOTATIONS,
+  PAGINATION_SCHEMA,
+  buildFormattable,
+  buildHalLinks,
+  buildPaginationParams,
+  executeToolHandler,
+  fetchLockVersion,
+  requireApiKey,
+} from "./utils.js";
 
 export function registerWorkPackageTools(server: McpServer): void {
   server.registerTool(
@@ -10,78 +20,24 @@ export function registerWorkPackageTools(server: McpServer): void {
       title: "List Work Packages",
       description:
         "List work packages with optional raw filters, sorting, and pagination. Use search-work-packages for common searches instead.",
-      inputSchema: {
+      inputSchema: z.object({
         projectId: z
           .union([z.number(), z.string()])
           .optional()
           .describe("Project ID or identifier to scope results"),
-        pageSize: z
-          .number()
-          .optional()
-          .describe("Results per page (default: 20, max: 1000)"),
-        offset: z
-          .number()
-          .optional()
-          .describe("Page number (1-based, default: 1)"),
-        sortBy: z
-          .string()
-          .optional()
-          .describe('Sort, e.g. [["updated_at","desc"]]'),
-        filters: z
-          .string()
-          .optional()
-          .describe(
-            'JSON filter array, e.g. [{"status_id":{"operator":"o","values":[]}}]',
-          ),
-      },
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+        ...PAGINATION_SCHEMA.shape,
+      }),
+      annotations: DEFAULT_ANNOTATIONS,
     },
     async ({ projectId, pageSize, offset, sortBy, filters }, extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
-        const params: Record<string, string> = {};
-        if (pageSize) params.pageSize = String(pageSize);
-        if (offset) params.offset = String(offset);
-        if (sortBy) params.sortBy = sortBy;
-        if (filters) params.filters = filters;
-
+      return executeToolHandler("list-work-packages", async () => {
+        const client = getClient(requireApiKey(extra));
+        const params = buildPaginationParams({ pageSize, offset, sortBy, filters });
         const path = projectId
           ? `/projects/${String(projectId)}/work_packages`
           : "/work_packages";
-        const data = await client.request(path, { params });
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+        return client.request(path, { params });
+      });
     },
   );
 
@@ -91,7 +47,7 @@ export function registerWorkPackageTools(server: McpServer): void {
       title: "Search Work Packages",
       description:
         "Search work packages by common criteria. Builds OpenProject filters automatically. For advanced filtering use list-work-packages with raw filters.",
-      inputSchema: {
+      inputSchema: z.object({
         query: z
           .string()
           .optional()
@@ -119,12 +75,8 @@ export function registerWorkPackageTools(server: McpServer): void {
           .number()
           .optional()
           .describe("Page number (1-based, default: 1)"),
-      },
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      }),
+      annotations: DEFAULT_ANNOTATIONS,
     },
     async (
       {
@@ -140,21 +92,8 @@ export function registerWorkPackageTools(server: McpServer): void {
       },
       extra,
     ) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
+      return executeToolHandler("search-work-packages", async () => {
+        const client = getClient(requireApiKey(extra));
         const filters: Array<Record<string, unknown>> = [];
 
         if (query) {
@@ -188,32 +127,15 @@ export function registerWorkPackageTools(server: McpServer): void {
           });
         }
 
-        const params: Record<string, string> = {};
+        const params = buildPaginationParams({ pageSize, offset });
         if (filters.length > 0) params.filters = JSON.stringify(filters);
-        if (pageSize) params.pageSize = String(pageSize);
-        if (offset) params.offset = String(offset);
         params.sortBy = '[["updated_at","desc"]]';
 
         const path = projectId
           ? `/projects/${String(projectId)}/work_packages`
           : "/work_packages";
-        const data = await client.request(path, { params });
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+        return client.request(path, { params });
+      });
     },
   );
 
@@ -222,48 +144,16 @@ export function registerWorkPackageTools(server: McpServer): void {
     {
       title: "Get Work Package",
       description: "Get a single work package by ID.",
-      inputSchema: {
+      inputSchema: z.object({
         id: z.number().describe("Work package ID"),
-      },
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      }),
+      annotations: DEFAULT_ANNOTATIONS,
     },
     async ({ id }, extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
-        const data = await client.request(`/work_packages/${id}`);
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+      return executeToolHandler("get-work-package", async () => {
+        const client = getClient(requireApiKey(extra));
+        return client.request(`/work_packages/${id}`);
+      });
     },
   );
 
@@ -272,7 +162,7 @@ export function registerWorkPackageTools(server: McpServer): void {
     {
       title: "Create Work Package",
       description: "Create a new work package in a project.",
-      inputSchema: {
+      inputSchema: z.object({
         projectId: z
           .union([z.number(), z.string()])
           .describe("Project ID or identifier"),
@@ -288,23 +178,31 @@ export function registerWorkPackageTools(server: McpServer): void {
         startDate: z
           .string()
           .optional()
-          .describe("Start date (YYYY-MM-DD)"),
+          .describe("Start date (YYYY-MM-DD)")
+          .refine(
+            (val) => !val || /^\d{4}-\d{2}-\d{2}$/.test(val),
+            "Must be YYYY-MM-DD format",
+          ),
         dueDate: z
           .string()
           .optional()
-          .describe("Due date (YYYY-MM-DD)"),
+          .describe("Due date (YYYY-MM-DD)")
+          .refine(
+            (val) => !val || /^\d{4}-\d{2}-\d{2}$/.test(val),
+            "Must be YYYY-MM-DD format",
+          ),
         estimatedTime: z
           .string()
           .optional()
-          .describe("Estimated time (ISO 8601 duration, e.g. PT2H for 2 hours)"),
+          .describe("Estimated time (ISO 8601 duration, e.g. PT2H for 2 hours)")
+          .refine(
+            (val) => !val || /^PT(\d+H)?(\d+M)?(\d+S)?$/.test(val),
+            "Must be ISO 8601 duration like PT2H",
+          ),
         parentId: z.number().optional().describe("Parent work package ID"),
         versionId: z.number().optional().describe("Version/milestone ID"),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      }),
+      annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async (
       {
@@ -323,61 +221,30 @@ export function registerWorkPackageTools(server: McpServer): void {
       },
       extra,
     ) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
+      return executeToolHandler("create-work-package", async () => {
+        const client = getClient(requireApiKey(extra));
         const body: Record<string, unknown> = { subject };
-        if (description)
-          body.description = { format: "markdown", raw: description };
+
+        if (description) body.description = buildFormattable(description);
         if (startDate) body.startDate = startDate;
         if (dueDate) body.dueDate = dueDate;
         if (estimatedTime) body.estimatedTime = estimatedTime;
 
-        const _links: Record<string, { href: string }> = {};
-        if (typeId) _links.type = { href: `/api/v3/types/${typeId}` };
-        if (statusId) _links.status = { href: `/api/v3/statuses/${statusId}` };
-        if (priorityId)
-          _links.priority = { href: `/api/v3/priorities/${priorityId}` };
-        if (assigneeId)
-          _links.assignee = { href: `/api/v3/users/${assigneeId}` };
-        if (parentId)
-          _links.parent = { href: `/api/v3/work_packages/${parentId}` };
-        if (versionId)
-          _links.version = { href: `/api/v3/versions/${versionId}` };
-        if (Object.keys(_links).length > 0) body._links = _links;
+        const links = buildHalLinks({
+          typeId,
+          statusId,
+          priorityId,
+          assigneeId,
+          parentId,
+          versionId,
+        });
+        if (links) body._links = links;
 
-        const data = await client.request(
+        return client.request(
           `/projects/${String(projectId)}/work_packages`,
           { method: "POST", body },
         );
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+      });
     },
   );
 
@@ -387,7 +254,7 @@ export function registerWorkPackageTools(server: McpServer): void {
       title: "Update Work Package",
       description:
         "Update an existing work package. Fetches current lockVersion automatically.",
-      inputSchema: {
+      inputSchema: z.object({
         id: z.number().describe("Work package ID"),
         subject: z.string().optional().describe("New title/subject"),
         description: z
@@ -401,27 +268,39 @@ export function registerWorkPackageTools(server: McpServer): void {
         startDate: z
           .string()
           .optional()
-          .describe("Start date (YYYY-MM-DD)"),
+          .describe("Start date (YYYY-MM-DD)")
+          .refine(
+            (val) => !val || /^\d{4}-\d{2}-\d{2}$/.test(val),
+            "Must be YYYY-MM-DD format",
+          ),
         dueDate: z
           .string()
           .optional()
-          .describe("Due date (YYYY-MM-DD)"),
+          .describe("Due date (YYYY-MM-DD)")
+          .refine(
+            (val) => !val || /^\d{4}-\d{2}-\d{2}$/.test(val),
+            "Must be YYYY-MM-DD format",
+          ),
         estimatedTime: z
           .string()
           .optional()
-          .describe("Estimated time (ISO 8601 duration)"),
+          .describe("Estimated time (ISO 8601 duration)")
+          .refine(
+            (val) => !val || /^PT(\d+H)?(\d+M)?(\d+S)?$/.test(val),
+            "Must be ISO 8601 duration like PT2H",
+          ),
         percentageDone: z
           .number()
           .optional()
-          .describe("Completion percentage (0-100)"),
+          .describe("Completion percentage (0-100)")
+          .refine(
+            (val) => val === undefined || (val >= 0 && val <= 100),
+            "Must be 0-100",
+          ),
         versionId: z.number().optional().describe("Version/milestone ID"),
         parentId: z.number().optional().describe("Parent work package ID"),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      }),
+      annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async (
       {
@@ -441,72 +320,34 @@ export function registerWorkPackageTools(server: McpServer): void {
       },
       extra,
     ) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
+      return executeToolHandler("update-work-package", async () => {
+        const client = getClient(requireApiKey(extra));
+        const lockVersion = await fetchLockVersion(client, `/work_packages/${id}`);
 
-        const client = getClient(apiKey);
+        const body: Record<string, unknown> = { lockVersion };
+        if (subject !== undefined) body.subject = subject;
+        if (description !== undefined)
+          body.description = buildFormattable(description);
+        if (startDate !== undefined) body.startDate = startDate;
+        if (dueDate !== undefined) body.dueDate = dueDate;
+        if (estimatedTime !== undefined) body.estimatedTime = estimatedTime;
+        if (percentageDone !== undefined) body.percentageDone = percentageDone;
 
-        // Fetch current work package for lockVersion
-        const current = await client.request<{ lockVersion: number }>(
-          `/work_packages/${id}`,
-        );
+        const links = buildHalLinks({
+          typeId,
+          statusId,
+          priorityId,
+          assigneeId,
+          parentId,
+          versionId,
+        });
+        if (links) body._links = links;
 
-        const body: Record<string, unknown> = {
-          lockVersion: current.lockVersion,
-        };
-        if (subject) body.subject = subject;
-        if (description)
-          body.description = { format: "markdown", raw: description };
-        if (startDate) body.startDate = startDate;
-        if (dueDate) body.dueDate = dueDate;
-        if (estimatedTime) body.estimatedTime = estimatedTime;
-        if (percentageDone !== undefined)
-          body.percentageDone = percentageDone;
-
-        const _links: Record<string, { href: string }> = {};
-        if (typeId) _links.type = { href: `/api/v3/types/${typeId}` };
-        if (statusId) _links.status = { href: `/api/v3/statuses/${statusId}` };
-        if (priorityId)
-          _links.priority = { href: `/api/v3/priorities/${priorityId}` };
-        if (assigneeId)
-          _links.assignee = { href: `/api/v3/users/${assigneeId}` };
-        if (versionId)
-          _links.version = { href: `/api/v3/versions/${versionId}` };
-        if (parentId)
-          _links.parent = { href: `/api/v3/work_packages/${parentId}` };
-        if (Object.keys(_links).length > 0) body._links = _links;
-
-        const data = await client.request(`/work_packages/${id}`, {
+        return client.request(`/work_packages/${id}`, {
           method: "PATCH",
           body,
         });
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+      });
     },
   );
 
@@ -514,110 +355,43 @@ export function registerWorkPackageTools(server: McpServer): void {
     "delete-work-package",
     {
       title: "Delete Work Package",
-      description:
-        "Delete a work package. This is irreversible.",
-      inputSchema: {
+      description: "Delete a work package. This is irreversible.",
+      inputSchema: z.object({
         id: z.number().describe("Work package ID"),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: true,
-        openWorldHint: true,
-      },
+      }),
+      annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async ({ id }, extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
+      return executeToolHandler("delete-work-package", async () => {
+        const client = getClient(requireApiKey(extra));
         await client.request(`/work_packages/${id}`, { method: "DELETE" });
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Work package ${id} deleted successfully.`,
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+        return { success: true, message: `Work package ${id} deleted` };
+      });
     },
   );
 
   server.registerTool(
     "add-work-package-comment",
     {
-      title: "Add Comment to Work Package",
+      title: "Add Work Package Comment",
       description: "Add a comment to a work package's activity log.",
-      inputSchema: {
+      inputSchema: z.object({
         id: z.number().describe("Work package ID"),
         comment: z.string().describe("Comment text (markdown)"),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      }),
+      annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async ({ id, comment }, extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
+      return executeToolHandler("add-work-package-comment", async () => {
+        const client = getClient(requireApiKey(extra));
         const body = {
-          comment: { format: "markdown", raw: comment },
+          comment: buildFormattable(comment),
         };
-        const data = await client.request(
-          `/work_packages/${id}/activities`,
-          { method: "POST", body },
-        );
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+        return client.request(`/work_packages/${id}/activities`, {
+          method: "POST",
+          body,
+        });
+      });
     },
   );
 }

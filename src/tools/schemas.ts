@@ -1,6 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getClient } from "../index.js";
-import { stripHal } from "../transform.js";
+import {
+  DEFAULT_ANNOTATIONS,
+  executeToolHandler,
+  requireApiKey,
+} from "./utils.js";
 
 export function registerSchemaTools(server: McpServer): void {
   server.registerTool(
@@ -9,45 +13,13 @@ export function registerSchemaTools(server: McpServer): void {
       title: "List Statuses",
       description:
         "List all available work package statuses (e.g. New, In Progress, Closed).",
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      annotations: DEFAULT_ANNOTATIONS,
     },
-    async (extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
-        const data = await client.request("/statuses");
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+    async (extra: unknown) => {
+      return executeToolHandler("list-statuses", async () => {
+        const client = getClient(requireApiKey(extra));
+        return client.request("/statuses");
+      });
     },
   );
 
@@ -57,45 +29,13 @@ export function registerSchemaTools(server: McpServer): void {
       title: "List Types",
       description:
         "List all available work package types (e.g. Task, Bug, Feature, Milestone).",
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      annotations: DEFAULT_ANNOTATIONS,
     },
-    async (extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
-        const data = await client.request("/types");
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+    async (extra: unknown) => {
+      return executeToolHandler("list-types", async () => {
+        const client = getClient(requireApiKey(extra));
+        return client.request("/types");
+      });
     },
   );
 
@@ -105,45 +45,13 @@ export function registerSchemaTools(server: McpServer): void {
       title: "List Priorities",
       description:
         "List all available work package priorities (e.g. Low, Normal, High, Immediate).",
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: true,
-      },
+      annotations: DEFAULT_ANNOTATIONS,
     },
-    async (extra) => {
-      try {
-        const apiKey = extra.authInfo?.token;
-        if (!apiKey) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: "text" as const,
-                text: "Error: No API key provided. Send Authorization: Bearer <key> header.",
-              },
-            ],
-          };
-        }
-
-        const client = getClient(apiKey);
-        const data = await client.request("/priorities");
-        return {
-          content: [
-            { type: "text" as const, text: JSON.stringify(stripHal(data), null, 2) },
-          ],
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: `Error: ${(error as Error).message}`,
-            },
-          ],
-        };
-      }
+    async (extra: unknown) => {
+      return executeToolHandler("list-priorities", async () => {
+        const client = getClient(requireApiKey(extra));
+        return client.request("/priorities");
+      });
     },
   );
 }

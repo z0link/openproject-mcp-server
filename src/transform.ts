@@ -12,7 +12,11 @@ const HAL_KEYS = new Set(["_links", "_type"]);
 function isFormattable(value: unknown): value is { format: string; raw: string; html: string } {
   if (typeof value !== "object" || value === null) return false;
   const obj = value as Record<string, unknown>;
-  return "format" in obj && "raw" in obj && "html" in obj;
+  return (
+    typeof obj.format === "string" &&
+    typeof obj.raw === "string" &&
+    typeof obj.html === "string"
+  );
 }
 
 /**
