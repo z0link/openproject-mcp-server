@@ -156,7 +156,7 @@ SESSION_ID=$(curl -s -D - -X POST http://localhost:5000/mcp \
 
 echo "Session: $SESSION_ID"
 
-curl -X POST http://localhost/mcp \
+curl -X POST http://localhost:5000/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
   -H "Authorization: Bearer $OPENPROJECT_API_KEY" \
