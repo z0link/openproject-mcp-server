@@ -142,6 +142,30 @@ curl -X POST http://localhost:5000/mcp \
 
 Bei Erfolg kommt eine JSON-Response mit `serverInfo` zurueck. Der `Accept` Header mit beiden MIME-Types ist Pflicht fuer Streamable HTTP.
 
+### Tools überprüfen
+
+```bash
+export OPENPROJECT_API_KEY=DEIN_OPENPROJECT_API_KEY
+
+SESSION_ID=$(curl -s -D - -X POST http://localhost:5000/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Authorization: Bearer $OPENPROJECT_API_KEY" \
+  -d '{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}},"id":1}' \
+  | grep -i "mcp-session-id" | awk '{print $2}' | tr -d '\r')
+
+echo "Session: $SESSION_ID"
+
+curl -X POST http://localhost/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Authorization: Bearer $OPENPROJECT_API_KEY" \
+  -H "mcp-session-id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","method":"tools/list","params":{},"id":2}'
+```
+
+Bei Erfolg kommt eine Liste der verfuegbaren Tools zurueck.
+
 ### MCP Inspector
 
 Der [MCP Inspector](https://github.com/modelcontextprotocol/inspector) bietet eine interaktive Web-UI zum Testen:
